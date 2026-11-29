@@ -8,6 +8,7 @@ import android.content.*;
 import android.content.res.ColorStateList;
 import android.view.*;
 import android.widget.*;
+import java.io.*;
 
 public class FloatingMenuService extends Service {
 
@@ -16,6 +17,7 @@ public class FloatingMenuService extends Service {
     private LinearLayout panel, body, header;
     private TextView count;
     private ImageView floatingIcon;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private int active = 0;
     private int menuWidth;
@@ -164,13 +166,18 @@ public class FloatingMenuService extends Service {
         scroll.setFillViewport(false);
 
         for (String feature : features) {
-            LinearLayout row = new LinearLayout(this);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(5), dp(3), dp(5), dp(3));
+            LinearLayout featureBox = new LinearLayout(this);
+            featureBox.setOrientation(1);
+            featureBox.setPadding(dp(7), dp(7), dp(7), dp(7));
+            featureBox.setBackground(background(PANEL, PURPLE, 9));
+
+            LinearLayout topRow = new LinearLayout(this);
+            topRow.setGravity(Gravity.CENTER_VERTICAL);
 
             TextView label = text(feature, 12);
-            row.addView(label,
-                new LinearLayout.LayoutParams(0, dp(42), 1));
+            label.setTypeface(null, android.graphics.Typeface.BOLD);
+            topRow.addView(label,
+                new LinearLayout.LayoutParams(0, dp(38), 1));
 
             Switch toggle = new Switch(this);
             toggle.setButtonTintList(ColorStateList.valueOf(PURPLE));
@@ -178,13 +185,46 @@ public class FloatingMenuService extends Service {
             toggle.setTrackTintList(ColorStateList.valueOf(
                 Color.rgb(91, 42, 120)));
 
+            topRow.addView(toggle);
+            featureBox.addView(topRow);
+
+            String fileName = featureFileName(feature);
+            String assetPath = "feature_resources/" + fileName + ".json";
+
+            TextView path = text("Asset path: app/src/main/assets/" +
+                assetPath, 9);
+            path.setTextColor(Color.LTGRAY);
+            featureBox.addView(path);
+
+            TextView status = text("Status: Waiting for selection", 10);
+            status.setTextColor(PURPLE);
+            featureBox.addView(status);
+
+            ProgressBar progress = new ProgressBar(
+                this, null, android.R.attr.progressBarStyleHorizontal);
+            progress.setMax(100);
+            progress.setProgress(0);
+            featureBox.addView(progress,
+                new LinearLayout.LayoutParams(-1, dp(7)));
+
             toggle.setOnCheckedChangeListener((button, checked) -> {
-                active += checked ? 1 : -1;
-                count.setText("Active Features count: " + active);
+                if (checked) {
+                    active++;
+                    count.setText("Active Features count: " + active);
+                    loadFeatureResource(
+                        assetPath, fileName, status, progress, toggle);
+                } else {
+                    active = Math.max(0, active - 1);
+                    count.setText("Active Features count: " + active);
+                    status.setText("Status: Disabled");
+                    progress.setProgress(0);
+                }
             });
 
-            row.addView(toggle);
-            body.addView(row);
+            LinearLayout.LayoutParams featureParams =
+                new LinearLayout.LayoutParams(-1, -2);
+            featureParams.bottomMargin = dp(7);
+            body.addView(featureBox, featureParams);
         }
 
         scroll.addView(body);
@@ -197,8 +237,11 @@ public class FloatingMenuService extends Service {
 
         restore.setOnClickListener(v -> {
             for (int i = 0; i < body.getChildCount(); i++) {
-                LinearLayout row = (LinearLayout)body.getChildAt(i);
-                Switch toggle = (Switch)row.getChildAt(1);
+                LinearLayout featureBox =
+                    (LinearLayout)body.getChildAt(i);
+                LinearLayout topRow =
+                    (LinearLayout)featureBox.getChildAt(0);
+                Switch toggle = (Switch)topRow.getChildAt(1);
                 toggle.setChecked(false);
             }
         });
@@ -263,6 +306,88 @@ public class FloatingMenuService extends Service {
         b.setPadding(dp(4), 0, dp(4), 0);
         b.setBackground(background(PANEL, PURPLE, 9));
         return b;
+    }
+
+    private String featureFileName(String feature) {
+        return feature.toLowerCase()
+            .replaceAll("[^a-z0-9]+", "_")
+            .replaceAll("^_+|_+$", "");
+    }
+
+    private void loadFeatureResource(
+        String assetPath,
+        String fileName,
+        TextView status,
+        ProgressBar progress,
+        Switch toggle
+    ) {
+        status.setText("Status: Searching for resource...");
+        progress.setProgress(0);
+
+        new Thread(() -> {
+            File outputDir = new File(getFilesDir(), "feature_resources");
+            File outputFile = new File(outputDir, fileName + ".json");
+
+            try {
+                if (!outputDir.exists() && !outputDir.mkdirs()) {
+                    throw new IOException("Could not create resource directory");
+                }
+
+                try (InputStream input = getAssets().open(assetPath);
+                     FileOutputStream output = new FileOutputStream(outputFile)) {
+
+                    mainHandler.post(() -> {
+                        if (toggle.isChecked()) {
+                            status.setText("Status: Resource found. Copying...");
+                        }
+                    });
+
+                    int totalBytes = Math.max(1, input.available());
+                    int copiedBytes = 0;
+                    byte[] buffer = new byte[4096];
+                    int length;
+
+                    while ((length = input.read(buffer)) != -1) {
+                        output.write(buffer, 0, length);
+                        copiedBytes += length;
+                        final int percent = Math.min(100,
+                            copiedBytes * 100 / totalBytes);
+
+                        mainHandler.post(() -> {
+                            if (toggle.isChecked()) {
+                                progress.setProgress(percent);
+                            }
+                        });
+                    }
+
+                    output.flush();
+                }
+
+                mainHandler.post(() -> {
+                    if (toggle.isChecked()) {
+                        progress.setProgress(100);
+                        status.setText("Status: Copied to " +
+                            outputFile.getAbsolutePath());
+                    }
+                });
+
+            } catch (FileNotFoundException e) {
+                mainHandler.post(() -> {
+                    if (toggle.isChecked()) {
+                        status.setText("Status: Resource file missing");
+                        progress.setProgress(0);
+                    }
+                });
+
+            } catch (Exception e) {
+                mainHandler.post(() -> {
+                    if (toggle.isChecked()) {
+                        status.setText("Status: Error - " + e.getMessage());
+                        progress.setProgress(0);
+                    }
+                });
+            }
+        }).start();
     }
 
     private void showMenu() {
