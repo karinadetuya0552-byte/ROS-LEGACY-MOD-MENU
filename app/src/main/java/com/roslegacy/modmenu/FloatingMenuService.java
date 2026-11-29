@@ -14,7 +14,8 @@ public class FloatingMenuService extends Service {
     private WindowManager wm;
     private WindowManager.LayoutParams params, iconParams;
     private LinearLayout panel, body, header;
-    private TextView count, floatingIcon;
+    private TextView count;
+    private ImageView floatingIcon;
 
     private int active = 0;
     private int menuWidth;
@@ -68,11 +69,11 @@ public class FloatingMenuService extends Service {
     }
 
     private void createFloatingIcon() {
-        floatingIcon = text("ROS", 15);
-        floatingIcon.setGravity(Gravity.CENTER);
-        floatingIcon.setTypeface(null, android.graphics.Typeface.BOLD);
-        floatingIcon.setTextColor(Color.WHITE);
+        floatingIcon = new ImageView(this);
+        floatingIcon.setImageResource(R.drawable.ic_launcher);
+        floatingIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
         floatingIcon.setBackground(background(DARK, PURPLE, 50));
+        floatingIcon.setPadding(dp(3), dp(3), dp(3), dp(3));
         floatingIcon.setElevation(dp(12));
 
         iconParams = new WindowManager.LayoutParams(
@@ -147,12 +148,7 @@ public class FloatingMenuService extends Service {
         title.setTextColor(PURPLE);
         header.addView(title, new LinearLayout.LayoutParams(0, dp(43), 1));
 
-        Button minus = smallButton("−");
-        Button plus = smallButton("+");
         Button close = smallButton("×");
-
-        header.addView(minus);
-        header.addView(plus);
         header.addView(close);
         panel.addView(header);
 
@@ -213,8 +209,6 @@ public class FloatingMenuService extends Service {
         developer.setPadding(0, dp(10), 0, dp(3));
         panel.addView(developer);
 
-        minus.setOnClickListener(v -> resize(-dp(25)));
-        plus.setOnClickListener(v -> resize(dp(25)));
 
         // Close only the menu panel. The floating icon remains.
         close.setOnClickListener(v -> hideMenu());
@@ -282,17 +276,6 @@ public class FloatingMenuService extends Service {
         if (panel != null && menuVisible) {
             wm.removeView(panel);
             menuVisible = false;
-        }
-    }
-
-    private void resize(int amount) {
-        menuWidth = Math.max(dp(230),
-            Math.min(dp(420), menuWidth + amount));
-
-        params.width = menuWidth;
-
-        if (menuVisible) {
-            wm.updateViewLayout(panel, params);
         }
     }
 
