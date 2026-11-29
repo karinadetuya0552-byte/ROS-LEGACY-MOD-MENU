@@ -1,0 +1,209 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ROS LEGACY MOD MENU</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: #080b10;
+    color: white;
+    font-family: Arial, sans-serif;
+}
+
+.menu {
+    width: 100%;
+    max-width: 430px;
+    margin: 25px auto;
+    padding: 18px;
+    background: #141a22;
+    border: 1px solid #394653;
+    border-radius: 15px;
+}
+
+.header {
+    text-align: center;
+    padding: 15px;
+    background: #202b36;
+    border-radius: 10px;
+    margin-bottom: 18px;
+}
+
+.header h2 {
+    margin: 5px;
+    color: #aaff35;
+}
+
+.header p {
+    font-size: 11px;
+    color: #9ba9b7;
+}
+
+.section {
+    color: #aaff35;
+    font-size: 13px;
+    font-weight: bold;
+    margin: 18px 0 8px;
+}
+
+.feature {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 4px;
+    border-bottom: 1px solid #303944;
+    font-size: 14px;
+}
+
+.switch {
+    width: 43px;
+    height: 23px;
+    appearance: none;
+    background: #454e59;
+    border-radius: 20px;
+    position: relative;
+    cursor: pointer;
+}
+
+.switch:before {
+    content: "";
+    position: absolute;
+    width: 17px;
+    height: 17px;
+    top: 3px;
+    left: 3px;
+    background: white;
+    border-radius: 50%;
+    transition: .2s;
+}
+
+.switch:checked {
+    background: #aaff35;
+}
+
+.switch:checked:before {
+    transform: translateX(20px);
+    background: #111;
+}
+
+.counter {
+    margin-top: 20px;
+    padding: 15px;
+    background: #202b36;
+    border-radius: 8px;
+    display: flex;
+    justify-content: space-between;
+    font-weight: bold;
+}
+
+#count {
+    color: #aaff35;
+}
+
+button {
+    width: 100%;
+    margin-top: 15px;
+    padding: 14px;
+    background: #aaff35;
+    color: #101510;
+    border: none;
+    border-radius: 7px;
+    font-weight: bold;
+    font-size: 14px;
+    cursor: pointer;
+}
+</style>
+</head>
+
+<body>
+
+<div class="menu">
+
+    <div class="header">
+        <h2>ROS LEGACY</h2>
+        <h3>MOD MENU LOADER</h3>
+        <p>BUILT-IN ESP • FEATURE CONTROL PANEL</p>
+    </div>
+
+    <div class="section">FEATURE CONTROLS</div>
+
+    <div id="features"></div>
+
+    <div class="counter">
+        <span>Active Features count:</span>
+        <span id="count">0</span>
+    </div>
+
+    <button onclick="restore()">RESTORE ORIGINALS</button>
+
+</div>
+
+<script>
+const featureNames = [
+    "Speed Hack",
+    "Wallhack",
+    "Fly Hack",
+    "Night Brightness",
+    "No Fall Damage",
+    "Silent Aim (Magic Bullet) 1000km",
+    "Silent 360",
+    "Aimbot",
+    "Aimbot 360",
+    "No Recoil",
+    "Fast Shot",
+    "Tele Kill (Hand - Compound Bow)",
+    "Unli Ammo",
+    "Clear Grass",
+    "Clear Water",
+    "Underground",
+    "No Parachute"
+];
+
+const container = document.getElementById("features");
+
+featureNames.forEach((name, index) => {
+    const row = document.createElement("div");
+    row.className = "feature";
+
+    const label = document.createElement("span");
+    label.textContent = name;
+
+    const toggle = document.createElement("input");
+    toggle.type = "checkbox";
+    toggle.className = "switch";
+    toggle.id = "feature_" + index;
+
+    toggle.addEventListener("change", updateCount);
+
+    row.appendChild(label);
+    row.appendChild(toggle);
+
+    container.appendChild(row);
+});
+
+function updateCount() {
+    const active = document.querySelectorAll(
+        ".switch:checked"
+    ).length;
+
+    document.getElementById("count").textContent = active;
+}
+
+function restore() {
+    document.querySelectorAll(".switch").forEach(toggle => {
+        toggle.checked = false;
+    });
+
+    updateCount();
+}
+</script>
+
+</body>
+</html>
+
