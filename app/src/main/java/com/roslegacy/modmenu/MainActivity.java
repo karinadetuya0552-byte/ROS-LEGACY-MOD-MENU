@@ -1,6 +1,7 @@
 package com.roslegacy.modmenu;
 
 import android.app.*;
+import android.app.AppOpsManager;
 import android.os.*;
 import android.content.*;
 import android.net.Uri;
@@ -170,6 +171,11 @@ public class MainActivity extends Activity {
             return;
         }
 
+        getPreferences(0).edit()
+            .putString("package", selectedPackage)
+            .putString("name", selectedName)
+            .apply();
+
         Intent launch = getPackageManager()
             .getLaunchIntentForPackage(selectedPackage);
 
@@ -177,6 +183,16 @@ public class MainActivity extends Activity {
             Toast.makeText(this,
                 "Application launch activity unavailable",
                 Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        if (!hasUsageAccess()) {
+            Toast.makeText(this,
+                "Allow Usage Access for selected-app visibility",
+                Toast.LENGTH_LONG).show();
+
+            startActivityForResult(
+                new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS), 101);
             return;
         }
 
@@ -192,6 +208,17 @@ public class MainActivity extends Activity {
         openGame(launch);
     }
 
+    private boolean hasUsageAccess() {
+        AppOpsManager appOps =
+            (AppOpsManager)getSystemService(APP_OPS_SERVICE);
+
+        return appOps.checkOpNoThrow(
+            AppOpsManager.OPSTR_GET_USAGE_STATS,
+            android.os.Process.myUid(),
+            getPackageName()
+        ) == AppOpsManager.MODE_ALLOWED;
+    }
+
     private void openGame(Intent launch) {
         startService(new Intent(this, FloatingMenuService.class));
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -203,7 +230,16 @@ public class MainActivity extends Activity {
             int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
 
-        if (requestCode == 100) {
+        if (requestCode == 101) {
+            if (hasUsageAccess()) {
+                launchApplication();
+            } else {
+                Toast.makeText(this,
+                    "Usage Access is required",
+                    Toast.LENGTH_LONG).show();
+            }
+
+        } else if (requestCode == 100) {
             if (Settings.canDrawOverlays(this)) {
                 Intent launch = getPackageManager()
                     .getLaunchIntentForPackage(selectedPackage);

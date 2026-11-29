@@ -1,6 +1,9 @@
 package com.roslegacy.modmenu;
 
 import android.app.*;
+import android.app.usage.UsageStats;
+import android.app.usage.UsageStatsManager;
+import android.app.AppOpsManager;
 import android.os.*;
 import android.graphics.*;
 import android.graphics.drawable.*;
@@ -9,6 +12,7 @@ import android.content.res.ColorStateList;
 import android.view.*;
 import android.widget.*;
 import java.io.*;
+import java.util.*;
 
 public class FloatingMenuService extends Service {
 
@@ -18,6 +22,19 @@ public class FloatingMenuService extends Service {
     private TextView count;
     private ImageView floatingIcon;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final Handler monitorHandler = new Handler(Looper.getMainLooper());
+
+    private String selectedPackage = "";
+    private boolean targetVisible = false;
+    private boolean firstTargetEntry = true;
+
+    private final Runnable foregroundMonitor = new Runnable() {
+        @Override
+        public void run() {
+            updateTargetVisibility(isSelectedApplicationForeground());
+            monitorHandler.postDelayed(this, 1000);
+        }
+    };
 
     private int active = 0;
     private int menuWidth;
@@ -57,9 +74,12 @@ public class FloatingMenuService extends Service {
         wm = (WindowManager)getSystemService(WINDOW_SERVICE);
         menuWidth = dp(310);
 
+        selectedPackage = getSharedPreferences("MainActivity", MODE_PRIVATE)
+            .getString("package", "");
+
         createFloatingIcon();
         createMenu();
-        showMenu();
+        monitorHandler.post(foregroundMonitor);
     }
 
     private TextView text(String value, int size) {
@@ -90,7 +110,6 @@ public class FloatingMenuService extends Service {
         iconParams.x = dp(12);
         iconParams.y = dp(220);
 
-        wm.addView(floatingIcon, iconParams);
 
         floatingIcon.setOnTouchListener(new View.OnTouchListener() {
             private int startX, startY;
@@ -390,8 +409,88 @@ public class FloatingMenuService extends Service {
         }).start();
     }
 
+    private boolean hasUsageAccess() {
+        try {
+            AppOpsManager appOps =
+                (AppOpsManager)getSystemService(APP_OPS_SERVICE);
+
+            return appOps.checkOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS,
+                android.os.Process.myUid(),
+                getPackageName()
+            ) == AppOpsManager.MODE_ALLOWED;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private boolean isSelectedApplicationForeground() {
+        if (selectedPackage == null ||
+            selectedPackage.isEmpty() ||
+            !hasUsageAccess()) {
+            return false;
+        }
+
+        try {
+            UsageStatsManager usage =
+                (UsageStatsManager)getSystemService(USAGE_STATS_SERVICE);
+
+            long now = System.currentTimeMillis();
+
+            List<UsageStats> stats = usage.queryUsageStats(
+                UsageStatsManager.INTERVAL_DAILY,
+                now - 15000,
+                now
+            );
+
+            if (stats == null || stats.isEmpty()) return false;
+
+            UsageStats latest = null;
+
+            for (UsageStats item : stats) {
+                if (latest == null ||
+                    item.getLastTimeUsed() > latest.getLastTimeUsed()) {
+                    latest = item;
+                }
+            }
+
+            return latest != null
+                && selectedPackage.equals(latest.getPackageName())
+                && now - latest.getLastTimeUsed() < 10000;
+
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void updateTargetVisibility(boolean visible) {
+        if (visible == targetVisible) return;
+
+        targetVisible = visible;
+
+        if (visible) {
+            if (floatingIcon != null &&
+                !floatingIcon.isAttachedToWindow()) {
+                wm.addView(floatingIcon, iconParams);
+            }
+
+            if (firstTargetEntry) {
+                firstTargetEntry = false;
+                showMenu();
+            }
+
+        } else {
+            hideMenu();
+
+            if (floatingIcon != null &&
+                floatingIcon.isAttachedToWindow()) {
+                wm.removeView(floatingIcon);
+            }
+        }
+    }
+
     private void showMenu() {
-        if (panel != null && !menuVisible) {
+        if (targetVisible && panel != null && !menuVisible) {
             wm.addView(panel, params);
             menuVisible = true;
         }
@@ -406,6 +505,8 @@ public class FloatingMenuService extends Service {
 
     @Override
     public void onDestroy() {
+        monitorHandler.removeCallbacks(foregroundMonitor);
+
         if (panel != null && menuVisible) {
             wm.removeView(panel);
             menuVisible = false;
